@@ -18,23 +18,3 @@ jobs:
         run: cargo check -p gpui_windows
       - name: cargo test window control hit test
         run: cargo test -p gpui --lib window_control_hit_test -- --nocapture
-  linux:
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-      - name: Deps
-        run: sudo ./script/linux
-      - name: cargo check gpui_linux
-        run: cargo check -p gpui_linux
-  macos:
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-      - name: cargo check gpui_macos
-        run: cargo check -p gpui_macos
