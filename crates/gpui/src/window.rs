@@ -6307,7 +6307,8 @@ impl Window {
         &self,
         position: Point<Pixels>,
     ) -> Option<WindowControlArea> {
-        let hit_test = self.rendered_frame.hit_test(position);
+        let _ = position;
+        let hit_test = &self.mouse_hit_test;
         self.rendered_frame
             .window_control_hitboxes
             .iter()
