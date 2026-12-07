@@ -1,0 +1,40 @@
+name: oss-check
+on:
+  push:
+    branches: ["ci/**"]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: fmt
+        shell: bash
+        run: cargo fmt --check -p gpui -p gpui_windows -p gpui_web -p gpui_ios -p gpui_linux -p gpui_macos
+      - name: cargo check gpui_windows
+        run: cargo check -p gpui_windows
+      - name: cargo test window control hit test
+        run: cargo test -p gpui --lib window_control_hit_test -- --nocapture
+  linux:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Deps
+        run: sudo ./script/linux
+      - name: cargo check gpui_linux
+        run: cargo check -p gpui_linux
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: cargo check gpui_macos
+        run: cargo check -p gpui_macos
