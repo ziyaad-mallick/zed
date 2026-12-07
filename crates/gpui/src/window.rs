@@ -2593,15 +2593,10 @@ impl Window {
         });
         platform_window.on_hit_test_window_control({
             let mut cx = cx.to_async();
-            Box::new(move || {
+            Box::new(move |position| {
                 handle
                     .update(&mut cx, |_, window, _cx| {
-                        for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
-                            if window.mouse_hit_test.ids.contains(&hitbox.id) {
-                                return Some(*area);
-                            }
-                        }
-                        None
+                        window.window_control_area_at(position)
                     })
                     .with_context(|| {
                         format!(
@@ -6305,6 +6300,21 @@ impl Window {
         self.next_frame.window_control_hitboxes.push((area, hitbox));
     }
 
+    /// The window control area at `position`, in window coordinates, according to the
+    /// last rendered frame. Unlike [`Hitbox::is_hovered`], this does not depend on where
+    /// the mouse last was, because the platform asks about points the mouse is not at.
+    pub(crate) fn window_control_area_at(
+        &self,
+        position: Point<Pixels>,
+    ) -> Option<WindowControlArea> {
+        let hit_test = self.rendered_frame.hit_test(position);
+        self.rendered_frame
+            .window_control_hitboxes
+            .iter()
+            .find(|(_, hitbox)| hit_test.ids.contains(&hitbox.id))
+            .map(|(area, _)| *area)
+    }
+
     /// Sets the key context for the current element. This context will be used to translate
     /// keybindings into actions.
     ///
@@ -8928,7 +8938,7 @@ mod tests {
         RenderGlyphParams, RenderImage, RenderSvgParams, RequestFrameOptions, ScaledPixels,
         SharedString, StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState,
         TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window,
-        WindowAppearance, WindowBounds, WindowOptions, canvas, div, hsla, point,
+        WindowAppearance, WindowBounds, WindowControlArea, WindowOptions, canvas, div, hsla, point,
         prelude::FluentBuilder as _, px, size,
     };
 
@@ -9844,6 +9854,66 @@ mod tests {
             cache.resolve_glyph(params, &text_system, &atlas).unwrap();
         }
         assert!(cache.entries.len() <= super::MAX_GLYPH_CACHE_ENTRIES);
+    }
+
+    struct WindowControlButtons;
+
+    impl Render for WindowControlButtons {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(100.))
+                        .top(px(0.))
+                        .w(px(40.))
+                        .h(px(30.))
+                        .window_control_area(WindowControlArea::Max),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(140.))
+                        .top(px(0.))
+                        .w(px(40.))
+                        .h(px(30.))
+                        .window_control_area(WindowControlArea::Close),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn window_control_hit_test_answers_for_the_point_it_is_asked_about(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| WindowControlButtons);
+        let platform_window = cx.test_window(window.into());
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+
+        let on_max = point(px(120.), px(10.));
+        let on_close = point(px(160.), px(10.));
+        let on_neither = point(px(20.), px(10.));
+
+        // The mouse has not moved yet, as when a touch or pen comes down on a button.
+        assert_eq!(
+            platform_window.hit_test_window_control(on_max),
+            Some(WindowControlArea::Max)
+        );
+        assert_eq!(
+            platform_window.hit_test_window_control(on_close),
+            Some(WindowControlArea::Close)
+        );
+        assert_eq!(platform_window.hit_test_window_control(on_neither), None);
+
+        // The mouse resting on one button does not decide the answer for another.
+        window
+            .update(cx, |_, window, cx| window.simulate_mouse_move(on_max, cx))
+            .unwrap();
+        assert_eq!(
+            platform_window.hit_test_window_control(on_close),
+            Some(WindowControlArea::Close)
+        );
+        assert_eq!(platform_window.hit_test_window_control(on_neither), None);
     }
 
     struct EmptyView;
